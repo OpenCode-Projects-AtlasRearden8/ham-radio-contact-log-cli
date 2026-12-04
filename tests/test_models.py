@@ -43,10 +43,7 @@ def test_contact_with_id_and_row_round_trip(make_contact):
 def test_contact_from_row(make_contact):
     contact = make_contact(notes="Park activation").with_id(7)
 
-    class FakeRow(dict):
-        pass
-
-    row = FakeRow(contact.to_row())
+    row = contact.to_row()
     row["id"] = 7
     restored = Contact.from_row(row)
     assert restored == contact

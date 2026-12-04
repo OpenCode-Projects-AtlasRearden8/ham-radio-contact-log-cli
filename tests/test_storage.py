@@ -48,6 +48,13 @@ def test_list_filters_and_limit(tmp_path, make_contact):
         assert [c.callsign for c in db.list(limit=1)] == ["W9XYZ"]
 
 
+def test_add_many_contacts(tmp_path, make_contact):
+    with Database(tmp_path / "contacts.db") as db:
+        saved = db.add_many([make_contact(callsign="K1ABC"), make_contact(callsign="W9XYZ")])
+        assert [contact.id for contact in saved] == [1, 2]
+        assert [contact.callsign for contact in db.all()] == ["W9XYZ", "K1ABC"]
+
+
 def test_update_qsl_and_notes(tmp_path, make_contact):
     with Database(tmp_path / "contacts.db") as db:
         saved = db.add(make_contact())

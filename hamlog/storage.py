@@ -63,7 +63,7 @@ class Database:
     def __exit__(self, exc_type, exc, tb) -> None:
         self.close()
 
-    def add(self, contact: Contact) -> Contact:
+    def _insert(self, contact: Contact) -> Contact:
         row = contact.to_row()
         cursor = self.connection.execute(
             """
@@ -77,8 +77,23 @@ class Database:
             """,
             row,
         )
-        self.connection.commit()
         return contact.with_id(int(cursor.lastrowid))
+
+    def add(self, contact: Contact) -> Contact:
+        saved = self._insert(contact)
+        self.connection.commit()
+        return saved
+
+    def add_many(self, contacts: list[Contact]) -> list[Contact]:
+        saved: list[Contact] = []
+        try:
+            for contact in contacts:
+                saved.append(self._insert(contact))
+            self.connection.commit()
+        except Exception:
+            self.connection.rollback()
+            raise
+        return saved
 
     def get(self, contact_id: int) -> Contact | None:
         row = self.connection.execute(

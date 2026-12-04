@@ -74,7 +74,7 @@ def test_draft_note_with_local_openai_compatible_server(make_contact):
             self.wfile.write(response)
 
         def log_message(self, *args):
-            pass
+            return None
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)

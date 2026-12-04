@@ -18,6 +18,8 @@ DEFAULT_MODEL = "llama3.2"
 class NoteDraftError(RuntimeError):
     """Raised when an optional AI note cannot be drafted."""
 
+    __slots__ = ()
+
 
 def build_prompt(contact: Contact) -> str:
     lines = [

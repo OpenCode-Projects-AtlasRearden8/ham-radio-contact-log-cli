@@ -8,6 +8,8 @@ supports:
 
 - Adding contacts with callsign, date, band, mode, signal report, QSL status,
   country/DXCC entity, US state, Maidenhead grid, and notes.
+- Importing CSV exports from spreadsheets, with flexible header aliases,
+  delimiter choices, a dry-run mode, and row-level error reports.
 - Validation and normalization for callsigns, dates, bands, modes, RST reports,
   QSL statuses, US states, grid squares, country names, and notes.
 - Listing, filtering, showing, updating QSL status, and deleting contacts.
@@ -51,6 +53,8 @@ hamlog --db contacts.db add \
   --grid EM69 \
   --notes "First POTA contact"
 
+hamlog --db contacts.db import-csv contacts.csv --dry-run
+hamlog --db contacts.db import-csv contacts.csv
 hamlog --db contacts.db list
 hamlog --db contacts.db show 1
 hamlog --db contacts.db awards
@@ -69,16 +73,19 @@ hamlog --db contacts.db note 1 --save
 
 ## Verification results
 
-- `python -m pytest`: **137 passed**.
+- `python -m pytest`: **152 passed**.
 - `python -m pip wheel . --no-build-isolation --no-deps`: wheel built
   successfully (`hamlog-0.1.0-py3-none-any.whl`).
-- Manual smoke test: added two contacts, listed them, ran `awards`, exported ADIF
-  and Markdown, and ran `note --dry-run` successfully.
+- Manual smoke test: imported two valid CSV rows plus one invalid row, confirmed
+  the invalid row was reported while the good rows were saved, listed contacts,
+  ran `awards`, exported ADIF and Markdown, and ran `note --dry-run` successfully.
 - The ADIF output contains the expected header, length-prefixed fields, proper
   `MODE`/`SUBMODE` handling for USB/LSB, and `<EOR>` record separators.
-- The test suite covers validation, storage, ADIF, Markdown, awards, note
-  prompting, a local OpenAI-compatible test server, and CLI flows. It does not
-  require network access.
+- The test suite covers validation, storage, CSV import, ADIF, Markdown, awards,
+  note prompting, a local OpenAI-compatible test server, and CLI flows. It does
+  not require network access.
+- A source scan found no unfinished markers and no empty function or class
+  bodies.
 
 ## Known gaps
 
@@ -93,4 +100,6 @@ hamlog --db contacts.db note 1 --save
 - Contacts can be deleted but only QSL status and notes can be edited in place.
 - The notes feature requires a reachable OpenAI-compatible endpoint; failure
   messages explain how to start Ollama, but the model itself is not bundled.
-- There is no importer for paper scans, CSV files, or existing ADIF logs.
+- CSV import covers simple spreadsheets, not scanned paper logs, OCR, PDFs, or
+  multi-sheet workbooks. Save the sheet you want as a single CSV first.
+- There is no importer for existing ADIF logs yet.

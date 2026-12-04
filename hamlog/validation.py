@@ -167,7 +167,7 @@ _RST_RE = re.compile(r"^[1-5][1-9][1-9]?$")
 _DB_REPORT_RE = re.compile(r"^[+-]?(?:0?[0-9]|[12][0-9]|30)$")
 _GRID_RE = re.compile(r"^[A-R]{2}[0-9]{2}(?:[A-X]{2}(?:[0-9]{2})?)?$")
 
-_DATE_FORMATS = ("%Y-%m-%d", "%Y/%m/%d", "%m/%d/%Y", "%m/%d/%y", "%m-%d-%Y")
+_DATE_FORMATS = ("%Y-%m-%d", "%Y/%m/%d", "%Y%m%d", "%m/%d/%Y", "%m/%d/%y", "%m-%d-%Y")
 
 
 def normalize_callsign(value: str) -> str:
@@ -203,7 +203,8 @@ def parse_date(value: str | date) -> date:
             return parsed
     raise ValidationError(
         "date",
-        "use YYYY-MM-DD (for example 2026-12-01) or MM/DD/YYYY (for example 12/01/2026)",
+        "use YYYY-MM-DD (for example 2026-12-01), YYYYMMDD (20261201), "
+        "or MM/DD/YYYY (12/01/2026)",
     )
 
 

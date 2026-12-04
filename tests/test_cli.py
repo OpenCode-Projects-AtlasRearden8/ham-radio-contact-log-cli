@@ -169,7 +169,7 @@ def test_cli_note_drafts_and_saves_with_local_server(tmp_path, capsys):
             self.wfile.write(response)
 
         def log_message(self, *args):
-            pass
+            return None
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -222,3 +222,78 @@ def test_cli_without_command_prints_help(tmp_path, capsys):
     assert main(["--db", str(tmp_path / "contacts.db")]) == 0
     out = capsys.readouterr().out
     assert "usage: hamlog" in out
+
+
+def test_cli_import_csv(tmp_path, capsys):
+    db = tmp_path / "contacts.db"
+    csv_path = tmp_path / "contacts.csv"
+    csv_path.write_text(
+        "callsign,date,band,mode,rst,qsl,country,state,grid,notes\n"
+        "K1ABC,2026-12-01,20m,SSB,59,confirmed,United States,IN,EM69,First contact\n"
+        "W9XYZ,20261202,40m,cw,5nn,sent,United States,IN,EM69,\n",
+        encoding="utf-8",
+    )
+
+    assert main(["--db", str(db), "import-csv", str(csv_path)]) == 0
+    out = capsys.readouterr().out
+    assert "Imported 2 of 2 contact(s)" in out
+
+    assert main(["--db", str(db), "list"]) == 0
+    out = capsys.readouterr().out
+    assert "K1ABC" in out
+    assert "W9XYZ" in out
+
+
+def test_cli_import_csv_dry_run_does_not_save(tmp_path, capsys):
+    db = tmp_path / "contacts.db"
+    csv_path = tmp_path / "contacts.csv"
+    csv_path.write_text(
+        "callsign,date,band,mode,rst\nK1ABC,2026-12-01,20m,SSB,59\n",
+        encoding="utf-8",
+    )
+
+    assert main(["--db", str(db), "import-csv", str(csv_path), "--dry-run"]) == 0
+    out = capsys.readouterr().out
+    assert "Would import 1 of 1 contact(s)" in out
+
+    assert main(["--db", str(db), "list"]) == 0
+    assert "No contacts found." in capsys.readouterr().out
+
+
+def test_cli_import_csv_reports_bad_rows_and_keeps_good_rows(tmp_path, capsys):
+    db = tmp_path / "contacts.db"
+    csv_path = tmp_path / "contacts.csv"
+    csv_path.write_text(
+        "callsign,date,band,mode,rst\n"
+        "K1ABC,2026-12-01,20m,SSB,59\n"
+        "BAD,2026-13-01,20m,SSB,59\n",
+        encoding="utf-8",
+    )
+
+    assert main(["--db", str(db), "import-csv", str(csv_path)]) == 1
+    captured = capsys.readouterr()
+    assert "Imported 1 of 2 contact(s)" in captured.out
+    assert "Row 3:" in captured.err
+    assert "Skipped 1 row(s) with errors" in captured.err
+
+
+def test_cli_import_csv_rejects_missing_columns(tmp_path, capsys):
+    db = tmp_path / "contacts.db"
+    csv_path = tmp_path / "contacts.csv"
+    csv_path.write_text("callsign,date\nK1ABC,2026-12-01\n", encoding="utf-8")
+
+    assert main(["--db", str(db), "import-csv", str(csv_path)]) == 1
+    err = capsys.readouterr().err
+    assert "missing required column(s)" in err
+
+
+def test_cli_import_csv_accepts_named_delimiter(tmp_path, capsys):
+    db = tmp_path / "contacts.db"
+    csv_path = tmp_path / "contacts.csv"
+    csv_path.write_text(
+        "callsign;date;band;mode;rst\nK1ABC;2026-12-01;20m;SSB;59\n",
+        encoding="utf-8",
+    )
+
+    assert main(["--db", str(db), "import-csv", str(csv_path), "--delimiter", "semicolon"]) == 0
+    assert "Imported 1 of 1 contact(s)" in capsys.readouterr().out

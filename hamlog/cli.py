@@ -11,6 +11,7 @@ from pathlib import Path
 from . import __version__
 from .adif import export_adif
 from .awards import DXCC_TARGET, WAS_TARGET, summarize
+from .importer import CsvImportError, read_csv_contacts
 from .markdown import render_markdown
 from .models import Contact
 from .notes import NoteDraftError, build_prompt, draft_note
@@ -42,6 +43,14 @@ def _default_db() -> str:
     return os.environ.get("HAMLOG_DB", "~/.hamlog/hamlog.db")
 
 
+def _delimiter(value: str) -> str:
+    aliases = {"comma": ",", "semicolon": ";", "pipe": "|", "tab": "\t"}
+    resolved = aliases.get(value.lower(), value)
+    if len(resolved) != 1:
+        raise argparse.ArgumentTypeError("must be one character or one of: comma, semicolon, pipe, tab")
+    return resolved
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="hamlog",
@@ -65,7 +74,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     add = subparsers.add_parser("add", help="log a new contact")
     add.add_argument("--callsign", required=True, help="contact callsign, such as K1ABC or W1AW/P")
-    add.add_argument("--date", required=True, help="contact date: YYYY-MM-DD or MM/DD/YYYY")
+    add.add_argument(
+        "--date",
+        required=True,
+        help="contact date: YYYY-MM-DD, YYYYMMDD, or MM/DD/YYYY",
+    )
     add.add_argument("--band", required=True, help="band, such as 20m, 40m, 2m, or 70cm")
     add.add_argument("--mode", required=True, help="mode, such as SSB, CW, FM, FT8, or FT4")
     add.add_argument("--rst", required=True, help="signal report, such as 59, 599, or -12")
@@ -77,6 +90,24 @@ def build_parser() -> argparse.ArgumentParser:
     add.add_argument("--grid", default="", help="Maidenhead grid square, such as EM69 or EM69ab")
     add.add_argument("--notes", default="", help="short notes about the contact")
     add.set_defaults(func=cmd_add)
+
+    import_csv = subparsers.add_parser(
+        "import-csv",
+        help="import contacts from a CSV spreadsheet",
+    )
+    import_csv.add_argument("file", help="CSV file with a header row")
+    import_csv.add_argument(
+        "--delimiter",
+        type=_delimiter,
+        default=",",
+        help="field delimiter: a character, comma, semicolon, pipe, or tab (default: comma)",
+    )
+    import_csv.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="validate the rows without saving anything",
+    )
+    import_csv.set_defaults(func=cmd_import_csv)
 
     listing = subparsers.add_parser("list", help="list logged contacts")
     listing.add_argument("--band", default=None, help="only show this band")
@@ -151,6 +182,29 @@ def cmd_add(args: argparse.Namespace, db: Database) -> int:
         f"Logged contact #{saved.id}: {saved.callsign} on {saved.qso_date.isoformat()}, "
         f"{saved.band} {saved.mode}, RST {saved.rst_rcvd}, QSL {saved.qsl}."
     )
+    return 0
+
+
+def cmd_import_csv(args: argparse.Namespace, db: Database) -> int:
+    try:
+        result = read_csv_contacts(args.file, delimiter=args.delimiter)
+    except CsvImportError as exc:
+        print(f"Could not import {args.file}: {exc}", file=sys.stderr)
+        return 1
+
+    for issue in result.issues[:10]:
+        print(f"Row {issue.row}: {issue.message}", file=sys.stderr)
+    if len(result.issues) > 10:
+        print(f"... and {len(result.issues) - 10} more issue(s).", file=sys.stderr)
+
+    if not args.dry_run and result.contacts:
+        db.add_many(result.contacts)
+
+    verb = "Would import" if args.dry_run else "Imported"
+    print(f"{verb} {len(result.contacts)} of {result.total_rows} contact(s) from {args.file}.")
+    if result.issues:
+        print(f"Skipped {len(result.issues)} row(s) with errors.", file=sys.stderr)
+        return 1
     return 0
 
 

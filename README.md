@@ -11,6 +11,7 @@ for you. No accounts, no telemetry, and no API keys are required.
 ## Features
 
 - Log a contact with callsign, date, band, mode, signal report, and QSL status.
+- Import a CSV export from a spreadsheet, with row-level validation messages.
 - Validate and normalize common fields before they are saved.
 - Filter and inspect contacts from the terminal.
 - Export ADIF 3.1.4 for logging software and Markdown for a human-readable log.
@@ -91,9 +92,38 @@ hamlog --db contacts.db add \
   --grid EM69
 ```
 
-`--date` accepts `YYYY-MM-DD` (recommended) or US-style `MM/DD/YYYY`. `--rst`
-sets both sent and received reports; use `--rst-sent` and `--rst-rcvd` when they
-differ.
+`--date` accepts `YYYY-MM-DD` (recommended), compact `YYYYMMDD`, or US-style
+`MM/DD/YYYY`. `--rst` sets both sent and received reports; use `--rst-sent` and
+`--rst-rcvd` when they differ.
+
+### Import a spreadsheet
+
+Save your spreadsheet as CSV with a header row. Required columns are `callsign`,
+`date`, `band`, `mode`, and `rst`. Optional columns are `qsl`, `rst_sent`,
+`rst_rcvd`, `country`, `state`, `grid`, and `notes`.
+
+```csv
+callsign,date,band,mode,rst,qsl,country,state,grid,notes
+K1ABC,2026-12-01,20m,SSB,59,none,United States,IN,EM69,First POTA contact
+VE3XYZ,20261202,40m,CW,599,confirmed,Canada,,FN03,
+```
+
+Validate first without writing anything:
+
+```bash
+hamlog --db contacts.db import-csv contacts.csv --dry-run
+```
+
+Then import:
+
+```bash
+hamlog --db contacts.db import-csv contacts.csv
+```
+
+Column names are forgiving: `Call`, `QSO Date`, `Report`, `QSL Status`, `DXCC`,
+`Grid Square`, and `Comment` are recognized too. Use `--delimiter semicolon` for
+semicolon-separated files. Invalid rows are skipped and reported with their row
+numbers; valid rows are still imported. Excel's UTF-8 BOM is handled automatically.
 
 ### List and inspect contacts
 
@@ -112,6 +142,8 @@ hamlog --db contacts.db qsl 1 --status confirmed
 ```
 
 QSL statuses are `none`, `requested`, `sent`, `received`, and `confirmed`.
+`received` means a card arrived; `confirmed` means the contact is verified for
+award credit. Only `confirmed` counts in the "Confirmed" award columns.
 
 ### Export ADIF and Markdown
 
@@ -199,7 +231,7 @@ hamlog --db contacts.db delete 3 --yes
 | Field | Required | Accepted values |
 |---|---|---|
 | Callsign | Yes | Letters and digits, with an optional portable suffix such as `W1AW/P` |
-| Date | Yes | `YYYY-MM-DD` or `MM/DD/YYYY` |
+| Date | Yes | `YYYY-MM-DD`, `YYYYMMDD`, or `MM/DD/YYYY` |
 | Band | Yes | `2200m`, `630m`, `160m`, `80m`, `60m`, `40m`, `30m`, `20m`, `17m`, `15m`, `12m`, `10m`, `6m`, `2m`, `1.25m`, `70cm`, `33cm`, `23cm`, `13cm`, `6cm`, `3cm`, `1.25cm` |
 | Mode | Yes | `AM`, `ATV`, `C4FM`, `CW`, `D-STAR`, `DMR`, `FM`, `FT4`, `FT8`, `JS8`, `LSB`, `MFSK`, `OTHER`, `PACKET`, `PSK31`, `PSK63`, `RTTY`, `SSTV`, `SSB`, `USB` |
 | RST | Yes | `59`, `599`, contest shorthand `5NN`, or a digital report from `-30` to `+30` |
@@ -221,6 +253,19 @@ for `FT8`, `dstar` for `D-STAR`, `rcvd` for `received`, and `Indiana` for `IN`.
   The default is a local Ollama server at `http://localhost:11434/v1`.
 - No API key is required by default, and no secret is stored by `hamlog`.
 
+## Troubleshooting
+
+- **`hamlog: command not found`**: activate the virtual environment, or run
+  `python -m hamlog` from the project folder.
+- **A band or mode is rejected**: use the canonical values in the field
+  reference above. Common aliases such as `20 meters`, `ft-8`, and `dstar` work.
+- **Ollama is not reachable**: run `ollama serve` in another terminal, pull the
+  model with `ollama pull llama3.2`, and check the `--endpoint` value.
+- **A CSV import reports bad rows**: run it again with `--dry-run`, fix the
+  reported row numbers, and check that the header has all five required columns.
+- **The database is locked**: make sure another `hamlog` command or SQLite
+  viewer is not holding the file open, then try again.
+
 ## Export details
 
 ADIF export uses ADIF 3.1.4. `USB` and `LSB` are exported as `MODE=SSB` plus a
@@ -235,8 +280,8 @@ Run the test suite offline:
 python -m pytest
 ```
 
-The suite covers validation, storage, ADIF and Markdown exports, award summaries,
-note prompting, the optional local endpoint, and the CLI.
+The suite covers validation, storage, CSV import, ADIF and Markdown exports,
+award summaries, note prompting, the optional local endpoint, and the CLI.
 
 Project layout:
 
@@ -245,6 +290,7 @@ hamlog/
   adif.py         ADIF export
   awards.py       DXCC, WAS, and VUCC summaries
   cli.py          command-line interface
+  importer.py     CSV spreadsheet import
   markdown.py     Markdown export
   models.py       Contact model
   notes.py        optional OpenAI-compatible note drafting
